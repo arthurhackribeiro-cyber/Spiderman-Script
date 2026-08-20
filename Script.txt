@@ -1,0 +1,968 @@
+--[[
+	ABILITY HUD V5.0 + ESP/X-Ray + Config Scrollável
+]]
+-- =============================================
+--     ABILITY HUD V5.0 - NOVO ESTILINGUE (🕸️) + ESP
+-- =============================================
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local Math = math
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local root = character:WaitForChild("HumanoidRootPart")
+local camera = workspace.CurrentCamera
+
+-- ==================== CONFIGURAÇÕES ====================
+local miraAtiva = true
+local botoesTransparentes = false
+local DEFAULT_WEB_SPEED = 80
+local webSpeedKmh = DEFAULT_WEB_SPEED
+local MAX_WEB_SPEED = 1000
+local MIN_WEB_SPEED = 10
+
+local function kmhToStuds(kmh)
+	return kmh * 1.15
+end
+
+-- ==================== ESP STATE ====================
+local ESPEnabled = false
+local NamesEnabled = false
+local ESPColor = Color3.fromRGB(255, 70, 70)
+local StateVersion = 0
+
+local Colors = {
+	Color3.fromRGB(255, 70, 70),
+	Color3.fromRGB(70, 140, 255),
+	Color3.fromRGB(70, 255, 120),
+	Color3.fromRGB(255, 220, 60),
+	Color3.fromRGB(190, 80, 255),
+	Color3.fromRGB(255, 120, 40),
+	Color3.fromRGB(255, 255, 255)
+}
+local ColorIndex = 1
+
+-- ==================== HUD PRINCIPAL ====================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AbilityHUD"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(1, 0, 1, 0)
+mainFrame.BackgroundTransparency = 1
+mainFrame.Parent = screenGui
+
+-- ==================== CRIAÇÃO DOS BOTÕES ====================
+local function createAbilityButton(name, emoji, symbolColor, posicao)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.new(0, 75, 0, 75)
+	btn.Position = posicao
+	btn.BackgroundColor3 = Color3.new(0, 0, 0)
+	btn.Text = emoji
+	btn.TextColor3 = symbolColor
+	btn.TextScaled = true
+	btn.Font = Enum.Font.GothamBold
+	btn.AutoButtonColor = false
+	btn.Parent = mainFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0.5, 0)
+	return btn
+end
+
+local xBtn              = createAbilityButton("XButton", "X", Color3.fromRGB(0, 140, 255), UDim2.new(0.92, -37, 0.18, -37))
+local squareBtn         = createAbilityButton("SquareButton", "□", Color3.fromRGB(220, 40, 40), UDim2.new(0.92, -37, 0.28, -37))
+local circleBtn         = createAbilityButton("CircleButton", "○", Color3.fromRGB(255, 60, 180), UDim2.new(0.92, -37, 0.38, -37))
+local superSlingshotBtn = createAbilityButton("SuperSlingshotBtn", "🕸️", Color3.fromRGB(255, 255, 255), UDim2.new(0.92, -37, 0.48, -37))
+local triangleBtn       = createAbilityButton("TriangleButton", "🪂", Color3.fromRGB(0, 200, 80), UDim2.new(0.92, -37, 0.58, -37))
+local paredeBtn         = createAbilityButton("ParedeButton", "🕷️", Color3.fromRGB(80, 140, 255), UDim2.new(0.92, -37, 0.68, -37))
+local xrayBtn           = createAbilityButton("XRayButton", "👁", Color3.fromRGB(0, 220, 255), UDim2.new(0.92, -37, 0.78, -37))
+
+local settingsBtn = Instance.new("TextButton")
+settingsBtn.Name = "SettingsButton"
+settingsBtn.Size = UDim2.new(0, 58, 0, 58)
+settingsBtn.Position = UDim2.new(0.94, -29, 0.08, -29)
+settingsBtn.BackgroundColor3 = Color3.new(0,0,0)
+settingsBtn.Text = "⚙"
+settingsBtn.TextColor3 = Color3.new(1,1,1)
+settingsBtn.TextScaled = true
+settingsBtn.Font = Enum.Font.GothamBold
+settingsBtn.AutoButtonColor = false
+settingsBtn.Parent = screenGui
+Instance.new("UICorner", settingsBtn).CornerRadius = UDim.new(0.5, 0)
+
+-- Mira
+local crosshair = Instance.new("Frame", screenGui)
+crosshair.Name = "CrosshairH"
+crosshair.Size = UDim2.new(0, 26, 0, 2)
+crosshair.Position = UDim2.new(0.5, -13, 0.5, -1)
+crosshair.BackgroundColor3 = Color3.new(1,1,1)
+crosshair.BackgroundTransparency = 0.35
+crosshair.BorderSizePixel = 0
+
+local crosshair2 = crosshair:Clone()
+crosshair2.Name = "CrosshairV"
+crosshair2.Size = UDim2.new(0, 2, 0, 26)
+crosshair2.Position = UDim2.new(0.5, -1, 0.5, -13)
+crosshair2.Parent = screenGui
+
+-- Velocímetro
+local speedFrame = Instance.new("TextButton", screenGui)
+speedFrame.Name = "Speedometer"
+speedFrame.Size = UDim2.new(0, 140, 0, 50)
+speedFrame.Position = UDim2.new(0.5, -70, 0.88, 0)
+speedFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+speedFrame.BackgroundTransparency = 0.25
+speedFrame.BorderSizePixel = 0
+speedFrame.Text = ""
+speedFrame.AutoButtonColor = false
+Instance.new("UICorner", speedFrame).CornerRadius = UDim.new(0, 10)
+
+local speedLabel = Instance.new("TextLabel", speedFrame)
+speedLabel.Size = UDim2.new(1, 0, 1, 0)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "0 km/h"
+speedLabel.TextColor3 = Color3.fromRGB(0, 255, 150)
+speedLabel.TextScaled = true
+speedLabel.Font = Enum.Font.GothamBold
+
+-- ==================== MENU CONFIG (COM SCROLL) ====================
+local configFrame = Instance.new("Frame", screenGui)
+configFrame.Size = UDim2.new(0, 320, 0, 420)
+configFrame.Position = UDim2.new(0.5, -160, 0.5, -210)
+configFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+configFrame.Visible = false
+configFrame.BorderSizePixel = 0
+configFrame.ClipsDescendants = true
+Instance.new("UICorner", configFrame).CornerRadius = UDim.new(0, 12)
+
+local title = Instance.new("TextLabel", configFrame)
+title.Size = UDim2.new(1, 0, 0, 40)
+title.BackgroundTransparency = 1
+title.Text = "Configuração do HUD"
+title.TextColor3 = Color3.new(1,1,1)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.ZIndex = 2
+
+local scroll = Instance.new("ScrollingFrame", configFrame)
+scroll.Size = UDim2.new(1, 0, 1, -40)
+scroll.Position = UDim2.new(0, 0, 0, 40)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 6
+scroll.ScrollBarImageColor3 = Color3.fromRGB(0, 180, 255)
+scroll.CanvasSize = UDim2.new(0, 0, 0, 620)
+scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+
+local function createConfigBtn(text, yPos, color)
+	local b = Instance.new("TextButton", scroll)
+	b.Size = UDim2.new(0.85, 0, 0, 38)
+	b.Position = UDim2.new(0.075, 0, 0, yPos)
+	b.BackgroundColor3 = color
+	b.Text = text
+	b.TextColor3 = Color3.new(1,1,1)
+	b.Font = Enum.Font.Gotham
+	b.TextScaled = true
+	b.AutoButtonColor = false
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+	return b
+end
+
+local miraBtn = createConfigBtn("✅ Mira: ATIVADA", 10, Color3.fromRGB(0, 140, 255))
+local transpBtn = createConfigBtn("👁️ Transparência: DESATIVADA", 55, Color3.fromRGB(120, 40, 40))
+local espNameBtn = createConfigBtn("Nomes ESP: OFF", 100, Color3.fromRGB(180, 55, 55))
+local espColorBtn = createConfigBtn("Mudar Cor do ESP", 145, ESPColor)
+
+local speedTitle = Instance.new("TextLabel", scroll)
+speedTitle.Size = UDim2.new(0.85, 0, 0, 22)
+speedTitle.Position = UDim2.new(0.075, 0, 0, 195)
+speedTitle.BackgroundTransparency = 1
+speedTitle.Text = "Velocidade da Teia (km/h)"
+speedTitle.TextColor3 = Color3.new(1,1,1)
+speedTitle.TextScaled = true
+speedTitle.Font = Enum.Font.Gotham
+
+local speedValueBox = Instance.new("TextBox", scroll)
+speedValueBox.Size = UDim2.new(0.85, 0, 0, 32)
+speedValueBox.Position = UDim2.new(0.075, 0, 0, 220)
+speedValueBox.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+speedValueBox.Text = tostring(webSpeedKmh) .. " km/h"
+speedValueBox.TextColor3 = Color3.fromRGB(0, 255, 150)
+speedValueBox.TextScaled = true
+speedValueBox.Font = Enum.Font.GothamBold
+speedValueBox.ClearTextOnFocus = false
+Instance.new("UICorner", speedValueBox).CornerRadius = UDim.new(0, 8)
+
+local minusBtn = createConfigBtn("− 10", 265, Color3.fromRGB(180, 50, 50))
+minusBtn.Size = UDim2.new(0.38, 0, 0, 38)
+minusBtn.Position = UDim2.new(0.075, 0, 0, 265)
+
+local plusBtn = createConfigBtn("+ 10", 265, Color3.fromRGB(50, 160, 50))
+plusBtn.Size = UDim2.new(0.38, 0, 0, 38)
+plusBtn.Position = UDim2.new(0.545, 0, 0, 265)
+
+local editBtn = createConfigBtn("🔓 Ativar Modo Edição", 320, Color3.fromRGB(0, 120, 255))
+local saveBtn = createConfigBtn("🔒 Travar Posições", 365, Color3.fromRGB(0, 180, 0))
+local resetBtn = createConfigBtn("🔄 Redefinir HUD", 410, Color3.fromRGB(200, 50, 50))
+local resetSpeedBtn = createConfigBtn("↺ Resetar Velocidade", 455, Color3.fromRGB(200, 120, 0))
+
+-- ==================== ESP FUNCTIONS ====================
+local function removeFromCharacter(char)
+	if not char then return end
+	local h = char:FindFirstChild("SimpleESP")
+	if h then h:Destroy() end
+	local head = char:FindFirstChild("Head")
+	if head then
+		local n = head:FindFirstChild("ESP_Name")
+		if n then n:Destroy() end
+	end
+end
+
+local function removeEverything()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player then
+			removeFromCharacter(p.Character)
+		end
+	end
+end
+
+local function updatePlayer(plr, version)
+	if plr == player or version ~= StateVersion then return end
+	local char = plr.Character
+	if not char or not char.Parent then return end
+
+	removeFromCharacter(char)
+	if not ESPEnabled then return end
+
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "SimpleESP"
+	highlight.Adornee = char
+	highlight.FillColor = ESPColor
+	highlight.OutlineColor = ESPColor
+	highlight.FillTransparency = 0.55
+	highlight.OutlineTransparency = 0
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.Parent = char
+
+	if NamesEnabled then
+		local head = char:FindFirstChild("Head")
+		if head then
+			local billboard = Instance.new("BillboardGui")
+			billboard.Name = "ESP_Name"
+			billboard.Adornee = head
+			billboard.Size = UDim2.new(0, 200, 0, 35)
+			billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+			billboard.AlwaysOnTop = true
+			billboard.MaxDistance = 1000
+			billboard.Parent = head
+
+			local label = Instance.new("TextLabel")
+			label.Name = "NameLabel"
+			label.Size = UDim2.new(1, 0, 1, 0)
+			label.BackgroundTransparency = 1
+			label.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
+			label.TextColor3 = ESPColor
+			label.TextStrokeTransparency = 0
+			label.TextSize = 14
+			label.Font = Enum.Font.GothamBold
+			label.Parent = billboard
+		end
+	end
+end
+
+local function setupPlayer(plr)
+	if plr == player then return end
+	plr.CharacterAdded:Connect(function()
+		task.wait(0.3)
+		if ESPEnabled then
+			updatePlayer(plr, StateVersion)
+		end
+	end)
+	if plr.Character then
+		task.defer(function()
+			if ESPEnabled then
+				updatePlayer(plr, StateVersion)
+			end
+		end)
+	end
+end
+
+local function updateColor()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local h = plr.Character:FindFirstChild("SimpleESP")
+			if h then
+				h.FillColor = ESPColor
+				h.OutlineColor = ESPColor
+			end
+			local head = plr.Character:FindFirstChild("Head")
+			if head then
+				local bill = head:FindFirstChild("ESP_Name")
+				if bill and bill:FindFirstChild("NameLabel") then
+					bill.NameLabel.TextColor3 = ESPColor
+				end
+			end
+		end
+	end
+end
+
+-- ==================== VARIÁVEIS ====================
+local isCharging = false
+local chargeStartTime = 0
+local chargeBar = nil
+local slingshotStage = 0
+local superSlingshotStage = 0
+local editMode = false
+local draggingBtn = nil
+local dragStartPos, startMousePos
+
+local asaAtiva = false
+local rastroAsa = nil
+
+local MAX_CHARGE_TIME = 1.8
+local BASE_UP_POWER = 70
+local MAX_UP_POWER = 160
+local BASE_FORWARD = 80
+local MAX_FORWARD = 220
+local VELOCIDADE_EXTRA = 6
+local velocidadeOriginal = 16
+
+local paredeAtiva = false
+local raioDetccao = 3.5
+local velocidadeParede = 32
+local forcaLancamento = 180
+local gravidadeParede = 0.05
+local normalGravity = 1
+
+local hudButtons = {xBtn, squareBtn, circleBtn, superSlingshotBtn, triangleBtn, paredeBtn, xrayBtn, settingsBtn}
+local allButtons = {xBtn, squareBtn, circleBtn, superSlingshotBtn, triangleBtn, paredeBtn, xrayBtn, settingsBtn, speedFrame}
+
+local function atualizarTransparenciaBotoes()
+	local transp = botoesTransparentes and 0.6 or 0
+	for _, btn in pairs(hudButtons) do
+		btn.BackgroundTransparency = transp
+	end
+end
+
+-- ==================== SISTEMA DE ARRASTO ====================
+for _, btn in pairs(allButtons) do
+	btn.InputBegan:Connect(function(input)
+		if (editMode or btn == speedFrame) and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+			draggingBtn = btn
+			dragStartPos = btn.Position
+			startMousePos = input.Position
+			if btn ~= speedFrame then
+				btn.BackgroundTransparency = 0.3
+			end
+		end
+	end)
+end
+
+UserInputService.InputChanged:Connect(function(input)
+	if draggingBtn then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - startMousePos
+			draggingBtn.Position = UDim2.new(
+				dragStartPos.X.Scale, dragStartPos.X.Offset + delta.X,
+				dragStartPos.Y.Scale, dragStartPos.Y.Offset + delta.Y
+			)
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if draggingBtn and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		if draggingBtn ~= speedFrame then
+			atualizarTransparenciaBotoes()
+		end
+		draggingBtn = nil
+	end
+end)
+
+-- ==================== CONTROLES DO MENU ====================
+settingsBtn.Activated:Connect(function()
+	configFrame.Visible = not configFrame.Visible
+end)
+
+miraBtn.Activated:Connect(function()
+	miraAtiva = not miraAtiva
+	crosshair.Visible = miraAtiva
+	crosshair2.Visible = miraAtiva
+	miraBtn.Text = miraAtiva and "✅ Mira: ATIVADA" or "❌ Mira: DESATIVADA"
+	miraBtn.BackgroundColor3 = miraAtiva and Color3.fromRGB(0, 140, 255) or Color3.fromRGB(120, 40, 40)
+end)
+
+transpBtn.Activated:Connect(function()
+	botoesTransparentes = not botoesTransparentes
+	transpBtn.Text = botoesTransparentes and "👁️ Transparência: ATIVADA" or "👁️ Transparência: DESATIVADA"
+	transpBtn.BackgroundColor3 = botoesTransparentes and Color3.fromRGB(0, 140, 255) or Color3.fromRGB(120, 40, 40)
+	atualizarTransparenciaBotoes()
+end)
+
+espNameBtn.Activated:Connect(function()
+	if not ESPEnabled then return end
+	StateVersion += 1
+	NamesEnabled = not NamesEnabled
+	espNameBtn.Text = NamesEnabled and "Nomes ESP: ON" or "Nomes ESP: OFF"
+	espNameBtn.BackgroundColor3 = NamesEnabled and Color3.fromRGB(45, 180, 85) or Color3.fromRGB(180, 55, 55)
+	local ver = StateVersion
+	for _, plr in ipairs(Players:GetPlayers()) do
+		updatePlayer(plr, ver)
+	end
+end)
+
+espColorBtn.Activated:Connect(function()
+	ColorIndex = ColorIndex % #Colors + 1
+	ESPColor = Colors[ColorIndex]
+	espColorBtn.BackgroundColor3 = ESPColor
+	updateColor()
+end)
+
+local function updateSpeedDisplay()
+	speedValueBox.Text = tostring(webSpeedKmh) .. " km/h"
+end
+
+speedValueBox.Focused:Connect(function()
+	speedValueBox.Text = tostring(webSpeedKmh)
+	speedValueBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+end)
+
+speedValueBox.FocusLost:Connect(function()
+	local texto = speedValueBox.Text:gsub("%D", "")
+	local numero = tonumber(texto)
+	if numero then
+		webSpeedKmh = Math.clamp(numero, MIN_WEB_SPEED, MAX_WEB_SPEED)
+	end
+	updateSpeedDisplay()
+	speedValueBox.TextColor3 = Color3.fromRGB(0, 255, 150)
+end)
+
+minusBtn.Activated:Connect(function()
+	webSpeedKmh = Math.clamp(webSpeedKmh - 10, MIN_WEB_SPEED, MAX_WEB_SPEED)
+	updateSpeedDisplay()
+end)
+
+plusBtn.Activated:Connect(function()
+	webSpeedKmh = Math.clamp(webSpeedKmh + 10, MIN_WEB_SPEED, MAX_WEB_SPEED)
+	updateSpeedDisplay()
+end)
+
+resetSpeedBtn.Activated:Connect(function()
+	webSpeedKmh = DEFAULT_WEB_SPEED
+	updateSpeedDisplay()
+end)
+
+editBtn.Activated:Connect(function()
+	editMode = true
+	editBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+	editBtn.Text = "✅ Edição Ativada"
+end)
+
+saveBtn.Activated:Connect(function()
+	editMode = false
+	editBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+	editBtn.Text = "🔓 Ativar Modo Edição"
+	atualizarTransparenciaBotoes()
+	configFrame.Visible = false
+end)
+
+resetBtn.Activated:Connect(function()
+	xBtn.Position              = UDim2.new(0.92, -37, 0.18, -37)
+	squareBtn.Position         = UDim2.new(0.92, -37, 0.28, -37)
+	circleBtn.Position         = UDim2.new(0.92, -37, 0.38, -37)
+	superSlingshotBtn.Position = UDim2.new(0.92, -37, 0.48, -37)
+	triangleBtn.Position       = UDim2.new(0.92, -37, 0.58, -37)
+	paredeBtn.Position         = UDim2.new(0.92, -37, 0.68, -37)
+	xrayBtn.Position           = UDim2.new(0.92, -37, 0.78, -37)
+	settingsBtn.Position       = UDim2.new(0.94, -29, 0.08, -29)
+	speedFrame.Position        = UDim2.new(0.5, -70, 0.88, 0)
+	editMode = false
+	atualizarTransparenciaBotoes()
+end)
+
+-- ==================== VELOCÍMETRO ====================
+RunService.RenderStepped:Connect(function()
+	if root and root.Parent then
+		local speed = root.AssemblyLinearVelocity.Magnitude
+		local kmh = math.floor(speed / 1.15)
+		speedLabel.Text = kmh .. " km/h"
+		
+		if kmh > 300 then
+			speedLabel.TextColor3 = Color3.fromRGB(255, 50, 50)
+		elseif kmh > 120 then
+			speedLabel.TextColor3 = Color3.fromRGB(255, 180, 40)
+		else
+			speedLabel.TextColor3 = Color3.fromRGB(0, 255, 150)
+		end
+	end
+end)
+
+-- ==================== HABILIDADES ====================
+
+-- X = PULO CARREGADO
+xBtn.InputBegan:Connect(function(input)
+	if editMode or asaAtiva or paredeAtiva then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if isCharging then return end
+		isCharging = true
+		chargeStartTime = tick()
+		humanoid.WalkSpeed = velocidadeOriginal * VELOCIDADE_EXTRA
+
+		chargeBar = Instance.new("BillboardGui")  
+		chargeBar.Size = UDim2.new(7, 0, 1, 0)  
+		chargeBar.Adornee = root  
+		chargeBar.StudsOffset = Vector3.new(0, 4.5, 0) 
+		chargeBar.AlwaysOnTop = true
+		chargeBar.Parent = screenGui  
+		  
+		local bg = Instance.new("Frame", chargeBar)  
+		bg.Size = UDim2.new(1, 0, 0.20, 0)  
+		bg.Position = UDim2.new(0,0, 0.4,0)  
+		bg.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+		bg.BorderSizePixel = 0
+		Instance.new("UICorner", bg).CornerRadius = UDim.new(1,0)  
+
+		local bar = Instance.new("Frame", bg)  
+		bar.Name = "ChargeFill"  
+		bar.Size = UDim2.new(0,0,1,0)  
+		bar.BackgroundColor3 = Color3.fromRGB(0, 140, 255) 
+		bar.BorderSizePixel = 0
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(1,0)
+	end
+end)
+
+local function releaseCharge()
+	if not isCharging then return end
+	isCharging = false
+	humanoid.WalkSpeed = velocidadeOriginal
+
+	local chargeTime = Math.clamp(tick() - chargeStartTime, 0, MAX_CHARGE_TIME)
+	local power = chargeTime / MAX_CHARGE_TIME
+	local powerCurve = power ^ 1.2 
+
+	local upForce = BASE_UP_POWER + (MAX_UP_POWER - BASE_UP_POWER) * powerCurve
+	local forwardForce = BASE_FORWARD + (MAX_FORWARD - BASE_FORWARD) * powerCurve
+
+	local lookVector = camera.CFrame.LookVector
+	local finalDir = (Vector3.new(lookVector.X, 0, lookVector.Z).Unit * 0.9 + Vector3.new(0, 1.2, 0)).Unit
+
+	humanoid.JumpPower = upForce
+	humanoid.Jump = true  
+
+	task.wait(0.02)
+	root.AssemblyLinearVelocity = root.AssemblyLinearVelocity + (finalDir * forwardForce)
+
+	if chargeBar then chargeBar:Destroy(); chargeBar = nil end
+end
+
+xBtn.InputEnded:Connect(function(input)
+	if editMode then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		releaseCharge()
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if chargeBar and isCharging then
+		local progress = Math.clamp((tick() - chargeStartTime) / MAX_CHARGE_TIME, 0, 1)
+		local bar = chargeBar:FindFirstChild("ChargeFill", true)
+		if bar then
+			bar.Size = UDim2.new(progress, 0, 1, 0)
+		end
+	end
+end)
+
+-- QUADRADO = TEIA / GANCHO
+squareBtn.Activated:Connect(function()
+	if editMode or asaAtiva then return end
+	
+	local direction = camera.CFrame.LookVector
+	local force = kmhToStuds(webSpeedKmh)
+	
+	root.AssemblyLinearVelocity = direction * force
+  
+	local att0 = Instance.new("Attachment", root)  
+	local att1 = Instance.new("Attachment", workspace.Terrain)  
+	att1.WorldPosition = root.Position + (direction * 200)  
+	
+	local beam = Instance.new("Beam", workspace)  
+	beam.Attachment0 = att0  
+	beam.Attachment1 = att1  
+	beam.Color = ColorSequence.new(Color3.fromRGB(170, 200, 255))  
+	beam.Width0 = 1.8  
+	beam.Width1 = 0.2  
+	Debris:AddItem(beam, 0.4)  
+	Debris:AddItem(att0, 0.4)  
+	Debris:AddItem(att1, 0.4)
+end)
+
+-- BOTÃO ROSA (○)
+circleBtn.Activated:Connect(function()
+	if editMode or asaAtiva or paredeAtiva then return end
+
+	if slingshotStage == 0 then
+		slingshotStage = 1
+		circleBtn.Text = "◉"
+		circleBtn.TextColor3 = Color3.fromRGB(255, 120, 200)
+		
+		root.AssemblyLinearVelocity = -camera.CFrame.LookVector * 45
+		
+		local origin = root.Position + Vector3.new(0, 1, 0)
+		local direction = camera.CFrame.LookVector * 200
+		
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = {character}
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		
+		local result = workspace:Raycast(origin, direction, params)
+		local endPos = result and result.Position or (origin + direction)
+		
+		local att0 = Instance.new("Attachment")
+		att0.Position = Vector3.new(0, 0.8, -0.8)
+		att0.Parent = root
+		
+		local att1 = Instance.new("Attachment")
+		att1.WorldPosition = endPos
+		att1.Parent = workspace.Terrain
+		
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = att0
+		beam.Attachment1 = att1
+		beam.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+		beam.Width0 = 0.22
+		beam.Width1 = 0.12
+		beam.FaceCamera = true
+		beam.Segments = 20
+		beam.Parent = root
+		
+		Debris:AddItem(beam, 0.7)
+		Debris:AddItem(att0, 0.7)
+		Debris:AddItem(att1, 0.7)
+
+	elseif slingshotStage == 1 then
+		slingshotStage = 0
+		circleBtn.Text = "○"
+		circleBtn.TextColor3 = Color3.fromRGB(255, 60, 180)
+		
+		root.AssemblyLinearVelocity = camera.CFrame.LookVector * 200 + Vector3.new(0, 90, 0)
+
+		local origin = root.Position + Vector3.new(0, 1, 0)
+		local direction = camera.CFrame.LookVector * 200
+		
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = {character}
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		
+		local result = workspace:Raycast(origin, direction, params)
+		local endPos = result and result.Position or (origin + direction)
+		
+		local att0 = Instance.new("Attachment")
+		att0.Position = Vector3.new(0, 0.8, -0.8)
+		att0.Parent = root
+		
+		local att1 = Instance.new("Attachment")
+		att1.WorldPosition = endPos
+		att1.Parent = workspace.Terrain
+		
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = att0
+		beam.Attachment1 = att1
+		beam.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+		beam.Width0 = 0.25
+		beam.Width1 = 0.12
+		beam.FaceCamera = true
+		beam.Segments = 20
+		beam.Parent = root
+		
+		Debris:AddItem(beam, 0.55)
+		Debris:AddItem(att0, 0.55)
+		Debris:AddItem(att1, 0.55)
+
+		local explosao = Instance.new("ParticleEmitter", root)
+		explosao.Color = ColorSequence.new(Color3.fromRGB(255, 60, 180), Color3.fromRGB(255, 150, 220))
+		explosao.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 2), NumberSequenceKeypoint.new(1,0)})
+		explosao.Speed = NumberRange.new(10, 30)
+		explosao.Rate = 30
+		explosao.Lifetime = NumberRange.new(0.3, 0.6)
+		Debris:AddItem(explosao, 0.4)
+	end
+end)
+
+-- NOVO BOTÃO ARANHA DE TEIA (🕸️)
+superSlingshotBtn.Activated:Connect(function()
+	if editMode or asaAtiva or paredeAtiva then return end
+
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {character}
+	params.FilterType = Enum.RaycastFilterType.Exclude
+
+	if superSlingshotStage == 0 then
+		superSlingshotStage = 1
+		superSlingshotBtn.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
+		
+		root.AssemblyLinearVelocity = -camera.CFrame.LookVector * 100
+		
+		local rightVec = camera.CFrame.RightVector
+		local lookVec = camera.CFrame.LookVector
+		
+		local dirLeft = (lookVec - rightVec * 1.2).Unit * 250
+		local dirRight = (lookVec + rightVec * 1.2).Unit * 250
+		
+		local originLeft = root.Position + Vector3.new(-1.2, 0.5, 0)
+		local originRight = root.Position + Vector3.new(1.2, 0.5, 0)
+		
+		local resLeft = workspace:Raycast(originLeft, dirLeft, params)
+		local resRight = workspace:Raycast(originRight, dirRight, params)
+		
+		local endLeft = resLeft and resLeft.Position or (originLeft + dirLeft)
+		local endRight = resRight and resRight.Position or (originRight + dirRight)
+		
+		local attL0 = Instance.new("Attachment")
+		attL0.Position = Vector3.new(-1.2, 0.5, 0)
+		attL0.Parent = root
+		local attL1 = Instance.new("Attachment")
+		attL1.WorldPosition = endLeft
+		attL1.Parent = workspace.Terrain
+		
+		local beamL = Instance.new("Beam")
+		beamL.Attachment0 = attL0
+		beamL.Attachment1 = attL1
+		beamL.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+		beamL.Width0 = 0.3
+		beamL.Width1 = 0.15
+		beamL.FaceCamera = true
+		beamL.Parent = root
+		
+		local attR0 = Instance.new("Attachment")
+		attR0.Position = Vector3.new(1.2, 0.5, 0)
+		attR0.Parent = root
+		local attR1 = Instance.new("Attachment")
+		attR1.WorldPosition = endRight
+		attR1.Parent = workspace.Terrain
+		
+		local beamR = Instance.new("Beam")
+		beamR.Attachment0 = attR0
+		beamR.Attachment1 = attR1
+		beamR.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+		beamR.Width0 = 0.3
+		beamR.Width1 = 0.15
+		beamR.FaceCamera = true
+		beamR.Parent = root
+		
+		Debris:AddItem(beamL, 1.2)
+		Debris:AddItem(attL0, 1.2)
+		Debris:AddItem(attL1, 1.2)
+		
+		Debris:AddItem(beamR, 1.2)
+		Debris:AddItem(attR0, 1.2)
+		Debris:AddItem(attR1, 1.2)
+
+	elseif superSlingshotStage == 1 then
+		superSlingshotStage = 0
+		superSlingshotBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		
+		local superForce = kmhToStuds(400)
+		root.AssemblyLinearVelocity = camera.CFrame.LookVector * superForce + Vector3.new(0, 120, 0)
+
+		local att0 = Instance.new("Attachment", root)
+		local att1 = Instance.new("Attachment", workspace.Terrain)
+		att1.WorldPosition = root.Position + (camera.CFrame.LookVector * 300)
+		
+		local superBeam = Instance.new("Beam", workspace)
+		superBeam.Attachment0 = att0
+		superBeam.Attachment1 = att1
+		superBeam.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+		superBeam.Width0 = 2.5
+		superBeam.Width1 = 0.1
+		Debris:AddItem(superBeam, 0.5)
+		Debris:AddItem(att0, 0.5)
+		Debris:AddItem(att1, 0.5)
+
+		local explosao = Instance.new("ParticleEmitter", root)
+		explosao.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(180, 220, 255))
+		explosao.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(0.5, 4), NumberSequenceKeypoint.new(1, 0)})
+		explosao.Speed = NumberRange.new(20, 50)
+		explosao.Rate = 50
+		explosao.Lifetime = NumberRange.new(0.3, 0.7)
+		Debris:AddItem(explosao, 0.5)
+	end
+end)
+
+-- TRIÂNGULO
+triangleBtn.Activated:Connect(function()
+	if editMode or paredeAtiva then return end
+	if humanoid.FloorMaterial ~= Enum.Material.Air and not asaAtiva then return end
+
+	if not asaAtiva then
+		asaAtiva = true
+		triangleBtn.Text = "🛑"
+		triangleBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 60)
+		
+		humanoid.GravityScale = 0.2
+		humanoid.PlatformStand = true
+		camera.FieldOfView = 90
+
+		rastroAsa = Instance.new("Trail", root)
+		rastroAsa.Color = ColorSequence.new(Color3.fromRGB(150, 255, 180))
+		rastroAsa.Transparency = NumberSequence.new(0.3, 1)
+		rastroAsa.Lifetime = 1.2
+		rastroAsa.WidthScale = NumberSequence.new(2, 0)
+	else
+		asaAtiva = false
+		triangleBtn.Text = "🪂"
+		triangleBtn.BackgroundColor3 = Color3.new(0,0,0)
+		
+		humanoid.GravityScale = 1.0
+		humanoid.PlatformStand = false
+		camera.FieldOfView = 70
+		if rastroAsa then rastroAsa:Destroy() end
+	end
+end)
+
+RunService.Heartbeat:Connect(function(deltaTime)
+	if asaAtiva then
+		local targetDirection = camera.CFrame.LookVector
+		local speedMultiplier = 1.2
+		if targetDirection.Y > 0.2 then speedMultiplier = 1.5
+		elseif targetDirection.Y < -0.2 then speedMultiplier = 2.5 end
+
+		local velocidadeDesejada = targetDirection * 180 * speedMultiplier
+		root.AssemblyLinearVelocity = root.AssemblyLinearVelocity:Lerp(velocidadeDesejada, deltaTime * 4)
+		root.CFrame = CFrame.new(root.Position, root.Position + Vector3.new(targetDirection.X, 0, targetDirection.Z))
+	end
+end)
+
+-- BOTÃO ARANHA = CORRIDA NA PAREDE
+paredeBtn.InputBegan:Connect(function(input)
+	if editMode or asaAtiva or isCharging then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		paredeAtiva = true
+		paredeBtn.BackgroundColor3 = Color3.fromRGB(40, 80, 200)
+		humanoid.GravityScale = gravidadeParede
+		humanoid.PlatformStand = true
+		humanoid.WalkSpeed = velocidadeParede
+	end
+end)
+
+RunService.Heartbeat:Connect(function(deltaTime)
+	if paredeAtiva then
+		local direcaoTeste = -camera.CFrame.LookVector
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = {character}
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local result = workspace:Raycast(root.Position, direcaoTeste * raioDetccao, params)
+
+		if result and result.Normal then
+			local cframeAlvo = CFrame.lookAt(root.Position, root.Position + camera.CFrame.LookVector, result.Normal)
+			root.CFrame = root.CFrame:Lerp(cframeAlvo, deltaTime * 12)
+			root.AssemblyLinearVelocity = camera.CFrame.LookVector * velocidadeParede
+		else
+			local moveDir = camera.CFrame.LookVector
+			root.AssemblyLinearVelocity = moveDir * velocidadeParede
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(moveDir.X, 0, moveDir.Z))
+		end
+	end
+end)
+
+paredeBtn.InputEnded:Connect(function(input)
+	if editMode then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		paredeAtiva = false
+		paredeBtn.BackgroundColor3 = Color3.new(0,0,0)
+		humanoid.GravityScale = normalGravity
+		humanoid.PlatformStand = false
+		humanoid.WalkSpeed = velocidadeOriginal
+
+		local direcaoLancamento = camera.CFrame.LookVector + Vector3.new(0, 0.3, 0)
+		root.AssemblyLinearVelocity = direcaoLancamento * forcaLancamento
+	end
+end)
+
+-- 👁 X-RAY / ESP
+xrayBtn.Activated:Connect(function()
+	if editMode then return end
+
+	StateVersion += 1
+	ESPEnabled = not ESPEnabled
+
+	if ESPEnabled then
+		xrayBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 220)
+		local ver = StateVersion
+		for _, plr in ipairs(Players:GetPlayers()) do
+			updatePlayer(plr, ver)
+		end
+	else
+		xrayBtn.BackgroundColor3 = Color3.new(0, 0, 0)
+		removeEverything()
+	end
+end)
+
+-- Reseta estados ao cair
+humanoid.StateChanged:Connect(function(_, new)
+	if new == Enum.HumanoidStateType.Landed then
+		slingshotStage = 0
+		circleBtn.Text = "○"
+		circleBtn.TextColor3 = Color3.fromRGB(255, 60, 180)
+		
+		superSlingshotStage = 0
+		superSlingshotBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		
+		if isCharging then 
+			humanoid.WalkSpeed = velocidadeOriginal 
+			if chargeBar then chargeBar:Destroy() end
+			isCharging = false 
+		end
+
+		if asaAtiva then 
+			asaAtiva = false
+			triangleBtn.Text = "🪂"
+			triangleBtn.BackgroundColor3 = Color3.new(0,0,0)
+			humanoid.GravityScale = 1.0
+			humanoid.PlatformStand = false
+			camera.FieldOfView = 70
+			if rastroAsa then rastroAsa:Destroy() end
+		end
+
+		if paredeAtiva then
+			paredeAtiva = false
+			paredeBtn.BackgroundColor3 = Color3.new(0,0,0)
+			humanoid.GravityScale = normalGravity
+			humanoid.PlatformStand = false
+			humanoid.WalkSpeed = velocidadeOriginal
+		end
+	end
+end)
+
+-- Players ESP
+for _, plr in ipairs(Players:GetPlayers()) do
+	setupPlayer(plr)
+end
+Players.PlayerAdded:Connect(setupPlayer)
+
+player.CharacterAdded:Connect(function(newChar)
+	task.wait()
+	character = newChar
+	humanoid = character:WaitForChild("Humanoid")
+	root = character:WaitForChild("HumanoidRootPart")
+	camera = workspace.CurrentCamera
+	
+	isCharging = false
+	slingshotStage = 0
+	superSlingshotStage = 0
+	asaAtiva = false
+	paredeAtiva = false
+	if chargeBar then chargeBar:Destroy() end
+	if rastroAsa then rastroAsa:Destroy() end
+end)
+
+print("✅ Ability HUD V5.0 + ESP/X-Ray + Config Scrollável carregado!")
